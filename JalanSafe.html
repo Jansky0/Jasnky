@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>JalanKita - Command Center</title>
+    
+    <!-- LEAFLET CSS (PETA) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <!-- Tailwind & Icons -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
+    <script nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    
+    <!-- LEAFLET JS (PETA) -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; overflow: hidden; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        .glass-panel { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5); }
+        .glass-light { background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.8); box-shadow: 0 20px 40px rgba(0,0,0,0.1); }
+        
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 3px; }
+        #public-sidebar { transition: transform 0.3s ease-in-out; }
+        .auth-form { transition: opacity 0.3s ease, transform 0.3s ease; }
+        .hidden-form { display: none; opacity: 0; transform: translateX(20px); }
+        .sub-tab-active { border-bottom: 2px solid #2563eb; color: #2563eb; }
+        .sub-tab-inactive { border-bottom: 2px solid transparent; color: #4b5563; }
+        .sub-tab-inactive:hover { color: #111827; }
+
+        /* Layers Management (Penting agar peta tidak menutupi UI) */
+        .layer-map { z-index: 0; position: absolute; inset: 0; } 
+        .layer-ui { z-index: 40; position: relative; pointer-events: none; } /* UI tidak boleh blokir klik peta kecuali tombol */
+        .pointer-events-auto { pointer-events: auto; }
+        .layer-modal{ z-index: 100; } 
+        .layer-sidebar { z-index: 60; }
+
+        /* Horizontal Animation for Dock */
+        .scale-in-horiz { animation: scaleInHoriz 0.3s cubic-bezier(0.165, 0.840, 0.440, 1.000) forwards; transform-origin: right center; }
+        @keyframes scaleInHoriz { from { transform: scaleX(0.5); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
+
+        /* --- LEAFLET CUSTOM STYLES --- */
+        .leaflet-control-zoom { display: none !important; } /* Sembunyikan tombol zoom bawaan */
+        .leaflet-container { background: #e5e7eb; font-family: 'Inter', sans-serif; }
+        
+        /* Dark Mode Filter untuk Peta Admin */
+        .map-dark-mode .leaflet-layer {
+            filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+        }
+        .map-dark-mode .leaflet-control-attribution {
+            filter: invert(100%) hue-rotate(180deg);
+            background: rgba(0,0,0,0.5) !important; color: #aaa !important;
+        }
+
+        /* Marker Dots (Menggantikan div manual sebelumnya) */
+        .custom-dot {
+            border-radius: 50%; border: 2px solid white; box-shadow: 0 0 10px rgba(0,0,0,0.5);
+            transition: transform 0.3s ease;
+        }
+        .custom-dot:hover { transform: scale(1.5); z-index: 1000 !important; border-color: #fff; }
+        
+        .pulse-red { background: #ef4444; animation: pulse-red 2s infinite; }
+        .pulse-yellow { background: #eab308; animation: pulse-yellow 2s infinite; }
+        .pulse-green { background: #22c55e; animation: pulse-green 3s infinite; }
+
+        @keyframes pulse-red { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+        @keyframes pulse-yellow { 0% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(234, 179, 8, 0); } 100% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0); } }
+        @keyframes pulse-green { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
+
+        /* --- RESPONSIVE MEDIA QUERIES --- */
+        @media (max-width: 640px) {
+            .admin-header { flex-direction: column; align-items: stretch; padding: 0.5rem !important; height: auto !important; }
+            .admin-header-status { transform: scale(0.9); transform-origin: top left; margin-bottom: 0.5rem; }
+            .admin-header-weather { transform: scale(0.9); transform-origin: top right; position: absolute; top: 0.5rem; right: 0.5rem; }
+            .hud-panel-left { top: 80px !important; left: 10px !important; right: 10px !important; width: auto !important; display: flex; flex-direction: row !important; gap: 10px !important; overflow-x: auto; padding-bottom: 5px; }
+            .hud-card { min-width: 140px; padding: 10px !important; }
+            .hud-panel-right { display: none; }
+            .dock-container { bottom: 20px !important; }
+            .dock-btn-main { padding: 10px !important; }
+            .public-search-bar { width: calc(100% - 100px) !important; margin-left: 0 !important; }
+            .zoom-controls { display: none; } /* Use pinch zoom on mobile */
+        }
+        @media (min-width: 641px) and (max-width: 1024px) {
+            .hud-panel-left { top: 100px !important; }
+            .hud-panel-right { width: 250px !important; top: 100px !important; }
+        }
+        @media (min-width: 1920px) {
+            html { font-size: 24px; }
+            .hud-panel-right { height: 70vh !important; }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white h-screen w-screen overflow-hidden select-none">
+
+    <!-- ================================
+         1. PORTAL PUBLIK
+         ================================ -->
+    <div id="public-portal" class="h-full w-full relative bg-gray-100 text-gray-800 overflow-hidden">
+        
+        <!-- MAP CONTAINER (LEAFLET) -->
+        <div id="map-public" class="layer-map bg-gray-200"></div>
+
+        <!-- Sidebar -->
+        <aside id="public-sidebar" class="layer-sidebar bg-white w-72 h-full fixed top-0 left-0 shadow-2xl p-6 transform -translate-x-full flex flex-col z-[60]">
+            <div class="flex justify-between items-center mb-8 mt-4">
+                <div class="text-2xl font-bold text-blue-600 tracking-tighter">JalanKita</div>
+                <button id="btn-close-sidebar" class="bg-gray-100 p-2 rounded-full hover:bg-gray-200">✕</button>
+            </div>
+            <nav class="space-y-2 flex-1">
+                <a href="#" id="btn-beranda-sidebar" class="flex items-center px-4 py-3 rounded-xl bg-blue-50 text-blue-700 font-bold"><ion-icon name="map" class="mr-3 text-xl"></ion-icon> Beranda Peta</a>
+                <a href="#" id="btn-statistik-sidebar" class="flex items-center px-4 py-3 rounded-xl text-gray-600 hover:bg-gray-100 font-medium"><ion-icon name="pie-chart" class="mr-3 text-xl"></ion-icon> Statistik Kota</a>
+                <a href="#" id="btn-leaderboard" class="flex items-center px-4 py-3 rounded-xl text-gray-600 hover:bg-gray-100 font-medium"><ion-icon name="trophy" class="mr-3 text-xl"></ion-icon> Leaderboard</a>
+                <a href="#" id="btn-lapor-sidebar" class="flex items-center px-4 py-3 rounded-xl text-gray-600 hover:bg-gray-100 font-medium"><ion-icon name="camera" class="mr-3 text-xl text-yellow-500"></ion-icon> Lapor Kerusakan</a>
+            </nav>
+            <div class="border-t pt-4 mt-4 space-y-2">
+                <a href="#" id="btn-profil" class="flex items-center px-4 py-3 rounded-xl text-gray-600 hover:bg-gray-100 font-medium group"><div class="w-8 h-8 rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 text-white flex items-center justify-center mr-3 font-bold text-xs shadow-md">BS</div><div class="flex-1"><p class="text-sm font-bold text-gray-800">Budi Santoso</p><p class="text-xs text-gray-500">Level 5</p></div><ion-icon name="chevron-forward" class="text-gray-400 group-hover:text-gray-600"></ion-icon></a>
+                <a href="#" id="btn-admin-access" class="flex items-center px-4 py-3 rounded-xl text-red-600 hover:bg-red-50 font-bold transition-colors"><ion-icon name="shield-checkmark" class="mr-3 text-xl"></ion-icon> Command Center</a>
+            </div>
+        </aside>
+        <div id="sidebar-overlay" class="hidden fixed inset-0 bg-black/50 z-[55] backdrop-blur-sm"></div>
+
+        <!-- UI Overlay Public -->
+        <div class="absolute inset-0 layer-ui pointer-events-none">
+            <!-- Top Bar -->
+            <div class="absolute top-4 left-4 right-4 flex justify-between items-start gap-3">
+                <button id="btn-open-sidebar" class="bg-white p-3 rounded-full shadow-lg text-gray-700 hover:scale-105 transition-transform pointer-events-auto shrink-0"><ion-icon name="menu" class="text-2xl"></ion-icon></button>
+                <div class="public-search-bar flex-1 max-w-md mx-0 md:mx-4 relative shadow-lg rounded-full pointer-events-auto transition-all duration-300 w-full">
+                    <input type="text" placeholder="Cari jalan..." class="w-full py-3 pl-12 pr-4 rounded-full border-none outline-none focus:ring-2 focus:ring-blue-500 shadow-sm bg-white/90 backdrop-blur-sm text-black text-sm md:text-base">
+                    <ion-icon name="search" class="absolute top-3 md:top-3.5 left-4 text-gray-400 text-xl"></ion-icon>
+                </div>
+                <button id="btn-login-topbar" class="bg-white p-3 rounded-full shadow-lg text-gray-700 hover:scale-105 transition-transform pointer-events-auto shrink-0"><ion-icon name="person" class="text-xl"></ion-icon></button>
+            </div>
+            
+            <!-- Zoom Controls -->
+            <div class="zoom-controls absolute bottom-32 md:bottom-32 right-4 md:right-6 flex flex-col gap-2 pointer-events-auto">
+                <button id="btn-zoom-in" class="bg-white p-3 rounded-full shadow-lg text-gray-700 hover:bg-gray-50 active:bg-gray-200"><ion-icon name="add"></ion-icon></button>
+                <button id="btn-zoom-out" class="bg-white p-3 rounded-full shadow-lg text-gray-700 hover:bg-gray-50 active:bg-gray-200"><ion-icon name="remove"></ion-icon></button>
+            </div>
+            
+            <!-- CTA Button -->
+            <div class="absolute bottom-8 w-full md:w-auto left-0 md:left-auto md:right-6 flex justify-center">
+                <button id="btn-lapor-sekarang" class="pointer-events-auto group bg-gradient-to-r from-yellow-400 to-orange-500 text-white font-bold p-3 md:p-4 rounded-full shadow-2xl hover:shadow-orange-500/50 transition-all duration-300 flex items-center hover:scale-110">
+                    <ion-icon name="camera" class="text-2xl md:text-2xl"></ion-icon>
+                    <span class="max-w-0 md:max-w-0 overflow-hidden group-hover:max-w-[150px] transition-all duration-500 ease-in-out whitespace-nowrap ml-0 group-hover:ml-2 text-sm md:text-base hidden md:inline-block">Lapor Kerusakan</span>
+                    <span class="ml-2 md:hidden text-sm">Lapor</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Pages (Hidden by default) -->
+        <div id="public-page-lapor" class="hidden fixed inset-0 bg-gray-50 z-50 overflow-y-auto pt-20 px-4 pb-20">
+            <div class="max-w-lg mx-auto bg-white rounded-2xl shadow-xl p-6 animate-fade-in-up">
+                <div class="flex justify-between items-center mb-6"><h2 class="text-xl md:text-2xl font-bold">Lapor Kerusakan</h2><button onclick="navTo('public-main-content')" class="bg-gray-100 p-2 rounded-full hover:bg-gray-200">✕</button></div>
+                <form id="lapor-form" class="space-y-4">
+                    <div class="h-40 md:h-48 bg-gray-100 rounded-2xl border-2 border-dashed border-gray-300 flex items-center justify-center relative overflow-hidden group hover:bg-gray-50 transition-colors"><div class="text-center p-4"><div class="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-2 text-blue-600"><ion-icon name="camera" class="text-2xl"></ion-icon></div><p class="text-sm font-bold text-gray-600">Ambil Foto Bukti</p><input type="file" id="file-upload" class="absolute inset-0 opacity-0 cursor-pointer"></div></div>
+                    <button type="button" disabled class="w-full py-3 bg-purple-50 text-purple-700 border border-purple-200 rounded-xl font-bold text-sm flex items-center justify-center gap-2"><ion-icon name="sparkles"></ion-icon> Analisis AI Gemini</button>
+                    <div><label class="text-xs font-bold text-gray-500 uppercase">Lokasi</label><div class="flex items-center bg-gray-50 rounded-xl mt-1 border border-gray-200"><ion-icon name="location" class="text-red-500 ml-3 text-lg"></ion-icon><input type="text" value="Jl. Telekomunikasi No. 1 (Auto)" readonly class="w-full p-3 bg-transparent text-sm font-medium outline-none text-black"></div></div>
+                    <button type="submit" class="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold shadow-lg">Kirim Laporan</button>
+                </form>
+            </div>
+        </div>
+        
+        <div id="public-page-profil" class="hidden fixed inset-0 bg-gray-50 z-50 overflow-y-auto pt-20 px-4"><div class="max-w-lg mx-auto bg-white rounded-3xl shadow-lg p-6 mb-10 overflow-hidden relative"><div class="absolute top-0 left-0 w-full h-32 bg-gradient-to-r from-blue-600 to-purple-600"></div><div class="relative z-10"><button onclick="navTo('public-main-content')" class="mb-4 text-white/80 hover:text-white flex items-center font-bold text-sm"><ion-icon name="arrow-back" class="mr-2"></ion-icon> Kembali</button><div class="flex flex-col items-center"><div class="w-24 h-24 bg-white p-1 rounded-full shadow-xl mb-3"><div class="w-full h-full bg-gray-200 rounded-full overflow-hidden"><img src="https://placehold.co/150x150/3b82f6/ffffff?text=BS" class="w-full h-full object-cover"></div></div><h1 class="text-2xl font-bold text-gray-900">Budi Santoso</h1><p class="text-blue-600 font-medium text-sm bg-blue-50 px-3 py-1 rounded-full mt-1">Road Guardian Lvl. 5</p></div><div class="mt-6 mb-8"><div class="flex justify-between text-xs font-bold text-gray-500 mb-1"><span>Level 5</span><span>1200 / 2000 XP</span></div><div class="h-3 w-full bg-gray-200 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-r from-blue-400 to-blue-600 w-[60%] rounded-full shadow-lg"></div></div><p class="text-[10px] text-center text-gray-400 mt-2">Laporkan 5 kerusakan lagi untuk naik level!</p></div><div class="grid grid-cols-3 gap-3 mb-8"><div class="bg-gray-50 p-3 rounded-2xl text-center border border-gray-100"><div class="text-2xl font-black text-gray-800">12</div><div class="text-[10px] uppercase font-bold text-gray-400">Laporan</div></div><div class="bg-gray-50 p-3 rounded-2xl text-center border border-gray-100"><div class="text-2xl font-black text-yellow-600">1.2k</div><div class="text-[10px] uppercase font-bold text-gray-400">Poin</div></div><div class="bg-gray-50 p-3 rounded-2xl text-center border border-gray-100"><div class="text-2xl font-black text-green-600">#4</div><div class="text-[10px] uppercase font-bold text-gray-400">Rank</div></div></div></div></div></div>
+        
+        <div id="public-page-analitik" class="hidden fixed inset-0 bg-gray-50 z-50 overflow-y-auto pt-20 px-4"><div class="max-w-4xl mx-auto pb-10"><div class="flex justify-between items-center mb-6"><h2 class="text-2xl font-bold text-gray-800">Statistik Kota</h2><button onclick="navTo('public-main-content')" class="bg-white p-2 rounded-full shadow text-gray-600 hover:text-red-500">✕</button></div><div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6"><div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100"><div class="flex items-center gap-2 mb-2"><div class="p-2 bg-blue-50 text-blue-600 rounded-lg"><ion-icon name="document-text"></ion-icon></div><span class="text-xs font-bold text-gray-400 uppercase">Total</span></div><div class="text-2xl font-black text-gray-800">1,240</div><div class="text-xs text-green-600 font-bold flex items-center mt-1"><ion-icon name="arrow-up"></ion-icon> 12%</div></div><div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100"><div class="flex items-center gap-2 mb-2"><div class="p-2 bg-green-50 text-green-600 rounded-lg"><ion-icon name="checkmark-circle"></ion-icon></div><span class="text-xs font-bold text-gray-400 uppercase">Selesai</span></div><div class="text-2xl font-black text-gray-800">980</div><div class="text-xs text-green-600 font-bold flex items-center mt-1"><ion-icon name="arrow-up"></ion-icon> 8%</div></div><div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100"><div class="flex items-center gap-2 mb-2"><div class="p-2 bg-yellow-50 text-yellow-600 rounded-lg"><ion-icon name="construct"></ion-icon></div><span class="text-xs font-bold text-gray-400 uppercase">Proses</span></div><div class="text-2xl font-black text-gray-800">45</div></div><div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100"><div class="flex items-center gap-2 mb-2"><div class="p-2 bg-purple-50 text-purple-600 rounded-lg"><ion-icon name="time"></ion-icon></div><span class="text-xs font-bold text-gray-400 uppercase">Respons</span></div><div class="text-2xl font-black text-gray-800">2.4j</div></div></div><div class="grid md:grid-cols-2 gap-6 mb-6"><div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-100"><h3 class="font-bold text-gray-800 mb-4">Tren Laporan Masuk</h3><div id="chart-laporan"></div></div><div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-100"><h3 class="font-bold text-gray-800 mb-4">Komposisi Masalah</h3><div id="chart-kategori"></div></div></div></div></div>
+        
+        <div id="public-page-leaderboard" class="hidden fixed inset-0 bg-white z-50 overflow-y-auto pt-20 px-4 pb-10"><div class="max-w-lg mx-auto"><div class="flex justify-between items-center mb-6"><h2 class="text-2xl font-bold text-gray-800">Pahlawan Kota <span class="text-yellow-500">🏆</span></h2><button onclick="navTo('public-main-content')" class="bg-gray-100 p-2 rounded-full hover:bg-gray-200">✕</button></div><div class="bg-gradient-to-b from-blue-50 to-white pt-8 pb-4 rounded-3xl mb-6 relative overflow-hidden"><div class="flex justify-center items-end gap-2 px-4 h-48"><div class="flex flex-col items-center w-1/3 z-10"><div class="w-16 h-16 rounded-full border-4 border-gray-300 shadow-lg overflow-hidden mb-2 relative"><img src="https://placehold.co/100x100/94a3b8/ffffff?text=Rina" class="w-full h-full object-cover"><div class="absolute bottom-0 w-full bg-gray-500 text-white text-[8px] text-center font-bold">LVL 4</div></div><div class="text-center mb-1"><div class="font-bold text-sm text-gray-800">Rina</div><div class="text-xs text-blue-600 font-bold">950 Pt</div></div><div class="w-full bg-gradient-to-t from-gray-200 to-gray-300 rounded-t-lg h-24 flex items-end justify-center pb-2 shadow-inner border-t border-white"><span class="text-4xl font-black text-gray-400/50">2</span></div></div><div class="flex flex-col items-center w-1/3 z-20 -mx-2"><div class="absolute top-2 animate-bounce"><ion-icon name="sunny" class="text-yellow-400 text-2xl"></ion-icon></div><div class="w-20 h-20 rounded-full border-4 border-yellow-400 shadow-xl overflow-hidden mb-2 relative ring-4 ring-yellow-100"><img src="https://placehold.co/100x100/fbbf24/ffffff?text=Budi" class="w-full h-full object-cover"><div class="absolute bottom-0 w-full bg-yellow-500 text-white text-[10px] text-center font-bold">LVL 5</div></div><div class="text-center mb-1"><div class="font-bold text-base text-gray-900">Budi (Anda)</div><div class="text-xs text-blue-600 font-bold">1200 Pt</div></div><div class="w-full bg-gradient-to-t from-yellow-300 to-yellow-400 rounded-t-xl h-32 flex items-end justify-center pb-2 shadow-lg border-t border-yellow-200 relative"><span class="text-5xl font-black text-yellow-600/30">1</span><div class="absolute top-2 text-yellow-700 text-2xl">👑</div></div></div><div class="flex flex-col items-center w-1/3 z-10"><div class="w-16 h-16 rounded-full border-4 border-orange-300 shadow-lg overflow-hidden mb-2 relative"><img src="https://placehold.co/100x100/fb923c/ffffff?text=Asep" class="w-full h-full object-cover"><div class="absolute bottom-0 w-full bg-orange-500 text-white text-[8px] text-center font-bold">LVL 3</div></div><div class="text-center mb-1"><div class="font-bold text-sm text-gray-800">Asep</div><div class="text-xs text-blue-600 font-bold">820 Pt</div></div><div class="w-full bg-gradient-to-t from-orange-200 to-orange-300 rounded-t-lg h-16 flex items-end justify-center pb-2 shadow-inner border-t border-white"><span class="text-4xl font-black text-orange-600/30">3</span></div></div></div></div><div class="space-y-3 pb-8"><div class="flex items-center p-3 bg-white rounded-2xl shadow-sm border border-gray-100"><div class="w-8 text-center font-bold text-gray-400 font-mono">04</div><div class="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 font-bold text-sm mr-3">ST</div><div class="flex-1"><div class="font-bold text-gray-800 text-sm">Siti Aminah</div><div class="text-xs text-gray-500">12 Laporan</div></div><div class="font-bold text-blue-600 bg-blue-50 px-3 py-1 rounded-full text-xs">750 Pt</div></div></div></div></div>
+
+    </div> <!-- END PUBLIC PORTAL -->
+
+
+    <!-- ================================
+         2. ADMIN COMMAND CENTER
+         ================================ -->
+    <div id="admin-dashboard" class="hidden w-full h-full relative bg-black overflow-hidden">
+        
+        <!-- MAP CONTAINER (LEAFLET - ADMIN) -->
+        <div id="map-admin" class="layer-map map-dark-mode bg-gray-900"></div>
+        
+        <div class="absolute inset-0 bg-gradient-to-b from-cyan-500/10 to-transparent h-[10%] w-full animate-scan top-0 layer-base pointer-events-none"></div>
+
+        <!-- HUD HEADER -->
+        <header class="admin-header absolute top-0 left-0 w-full h-auto md:h-20 flex flex-col md:flex-row justify-between items-start md:items-start p-2 md:p-6 pointer-events-none layer-ui gap-2 md:gap-0">
+            <!-- System Status -->
+            <div class="admin-header-status glass-panel px-4 py-2 md:px-6 md:py-3 rounded-xl md:rounded-br-2xl md:rounded-tl-lg pointer-events-auto flex items-center gap-4 md:gap-6 border-l-4 border-cyan-500 transform scale-100 md:scale-100">
+                <div>
+                    <div class="text-[10px] md:text-xs text-cyan-400 font-bold tracking-widest mb-1">SYSTEM STATUS</div>
+                    <div class="text-xs md:text-sm font-mono text-white flex items-center gap-2">
+                        <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span> ONLINE
+                    </div>
+                </div>
+                <div class="h-6 md:h-8 w-px bg-gray-600"></div>
+                <div class="text-right hidden md:block">
+                    <div class="text-xl md:text-2xl font-mono font-bold text-white" id="clock">10:45</div>
+                    <div class="text-[10px] md:text-xs text-gray-400">WIB - BANDUNG</div>
+                </div>
+            </div>
+
+            <!-- Title -->
+            <div class="glass-panel px-4 md:px-8 py-1 md:py-2 rounded-xl md:rounded-b-2xl border-t-0 border-cyan-500/30 mx-auto hidden md:block">
+                <h1 class="text-sm md:text-xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500 tracking-widest text-center">SMART CITY COMMAND CENTER</h1>
+            </div>
+
+            <!-- Weather -->
+            <div class="admin-header-weather glass-panel px-4 py-2 md:px-6 md:py-3 rounded-xl md:rounded-bl-2xl pointer-events-auto flex items-center gap-3 md:gap-4 transform scale-100 md:scale-100">
+                <ion-icon name="partly-sunny" class="text-xl md:text-3xl text-yellow-400"></ion-icon>
+                <div>
+                    <div class="text-lg md:text-xl font-bold">28°C</div>
+                    <div class="text-[10px] md:text-xs text-gray-400">Cerah</div>
+                </div>
+            </div>
+        </header>
+
+        <!-- HUD PANELS -->
+        <div class="hud-panel-left absolute top-28 left-6 w-32 md:w-72 flex flex-col gap-2 md:gap-4 layer-ui transition-all duration-300">
+            <div class="hud-card glass-panel p-3 md:p-5 rounded-2xl border-l-4 border-blue-500 hover:scale-105 transition-transform cursor-default">
+                <div class="flex justify-between items-start mb-1 md:mb-2">
+                    <h3 class="text-[10px] md:text-xs text-gray-400 uppercase font-bold">Laporan</h3>
+                    <ion-icon name="notifications" class="text-blue-400 text-sm md:text-base"></ion-icon>
+                </div>
+                <div class="text-2xl md:text-4xl font-mono font-bold text-white">42</div>
+            </div>
+            <div class="hud-card glass-panel p-3 md:p-5 rounded-2xl border-l-4 border-red-500 hover:scale-105 transition-transform cursor-default">
+                <div class="flex justify-between items-start mb-1 md:mb-2">
+                    <h3 class="text-[10px] md:text-xs text-gray-400 uppercase font-bold">Kritis</h3>
+                    <ion-icon name="warning" class="text-red-400 animate-pulse text-sm md:text-base"></ion-icon>
+                </div>
+                <div class="text-2xl md:text-4xl font-mono font-bold text-red-500">05</div>
+            </div>
+        </div>
+
+        <div class="hud-panel-right absolute top-28 right-6 w-80 layer-ui flex flex-col h-[60vh] transition-all duration-300">
+            <div class="glass-panel flex-1 rounded-2xl p-4 flex flex-col overflow-hidden">
+                <h3 class="text-xs text-cyan-400 font-bold tracking-widest mb-4 border-b border-gray-700 pb-2 flex justify-between">
+                    <span>LIVE INCIDENT FEED</span><span class="animate-pulse">● REC</span>
+                </h3>
+                <div id="priority-feed" class="space-y-3 overflow-y-auto pr-2 flex-1"></div>
+            </div>
+        </div>
+
+        <!-- HUD BOTTOM DOCK -->
+        <div class="dock-container absolute bottom-4 md:bottom-8 left-1/2 transform -translate-x-1/2 layer-ui flex flex-row-reverse items-center gap-2 md:gap-4 transition-all duration-300">
+            <button onclick="toggleAdminMenu()" class="dock-btn-main glass-panel p-3 md:p-4 rounded-full hover:bg-white/20 transition-all shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:shadow-[0_0_25px_rgba(6,182,212,0.5)] group border border-cyan-500/30 relative z-20">
+                <ion-icon name="apps" class="text-xl md:text-2xl text-cyan-400 group-hover:text-white transition-colors" id="admin-menu-icon"></ion-icon>
+            </button>
+            <div id="admin-dock-items" class="hidden glass-panel px-4 py-2 md:px-6 md:py-3 rounded-2xl flex items-center gap-1 md:gap-2 shadow-2xl scale-in-horiz origin-right">
+                <button onclick="openAdminView('operasional')" class="dock-item group relative p-2 md:p-3 rounded-xl hover:bg-white/10 transition-all" title="Operasional"><ion-icon name="grid" class="text-xl md:text-2xl text-cyan-400 group-hover:text-white transition-colors"></ion-icon></button>
+                <div class="w-px h-6 md:h-8 bg-gray-700 mx-1 md:mx-2"></div>
+                <button onclick="openAdminView('tiket')" class="dock-item group relative p-2 md:p-3 rounded-xl hover:bg-white/10 transition-all" title="Tiket"><ion-icon name="ticket" class="text-xl md:text-2xl text-gray-400 group-hover:text-yellow-400 transition-colors"></ion-icon></button>
+                <button onclick="openAdminView('aset')" class="dock-item group relative p-2 md:p-3 rounded-xl hover:bg-white/10 transition-all" title="Aset"><ion-icon name="cube" class="text-xl md:text-2xl text-gray-400 group-hover:text-purple-400 transition-colors"></ion-icon></button>
+                <button onclick="openAdminView('kontraktor')" class="dock-item group relative p-2 md:p-3 rounded-xl hover:bg-white/10 transition-all" title="Kontraktor"><ion-icon name="people" class="text-xl md:text-2xl text-gray-400 group-hover:text-green-400 transition-colors"></ion-icon></button>
+                <div class="w-px h-6 md:h-8 bg-gray-700 mx-1 md:mx-2"></div>
+                <button onclick="setPortal('public')" class="dock-item group relative p-2 md:p-3 rounded-xl hover:bg-white/10 transition-all" title="Portal Warga"><ion-icon name="earth" class="text-xl md:text-2xl text-blue-400 group-hover:text-white transition-colors"></ion-icon></button>
+                <button type="button" onclick="window.logoutAdmin()" class="dock-item group relative p-2 md:p-3 rounded-xl hover:bg-red-500/20 transition-all" title="Shutdown"><ion-icon name="power" class="text-xl md:text-2xl text-red-500 group-hover:text-red-400"></ion-icon></button>
+            </div>
+        </div>
+
+        <!-- ADMIN OVERLAYS -->
+        <div id="admin-overlay-tiket" class="admin-overlay hidden absolute inset-2 md:inset-0 z-50 bg-black/80 md:bg-black/60 backdrop-blur-md md:backdrop-blur-sm pt-20 md:pt-24 pb-20 md:pb-32 px-4 md:px-10 flex flex-col rounded-xl md:rounded-none border border-gray-700 md:border-none">
+            <div class="flex justify-between mb-4 shrink-0"><h2 class="text-lg md:text-xl font-bold text-cyan-400">TIKET INSIDEN (KANBAN)</h2><button onclick="closeAdminOverlays()" class="text-white hover:text-red-400 transition-colors"><ion-icon name="close" class="text-2xl"></ion-icon></button></div>
+            <div id="ticket-board-container" class="flex-1 flex flex-col md:flex-row gap-4 md:gap-6 overflow-y-auto md:overflow-x-auto pb-4"></div>
+        </div>
+        <div id="admin-overlay-aset" class="admin-overlay hidden absolute inset-4 md:inset-20 z-50 glass-panel rounded-2xl p-4 md:p-8 flex flex-col">
+            <button onclick="closeAdminOverlays()" class="absolute top-4 right-4 text-white"><ion-icon name="close" class="text-2xl"></ion-icon></button>
+            <div class="flex-1 overflow-y-auto"><table class="w-full text-left text-xs md:text-sm text-gray-300"><tbody id="asset-table-body-admin"></tbody></table></div>
+        </div>
+        <div id="admin-overlay-kontraktor" class="admin-overlay hidden absolute inset-4 md:inset-20 z-50 glass-panel rounded-2xl p-4 md:p-8 flex flex-col">
+            <button onclick="closeAdminOverlays()" class="absolute top-4 right-4 text-white"><ion-icon name="close" class="text-2xl"></ion-icon></button>
+            <div class="flex-1 overflow-y-auto"><table class="w-full text-left text-xs md:text-sm text-gray-300"><tbody id="kontraktor-table-body-admin"></tbody></table></div>
+        </div>
+
+    </div> <!-- END ADMIN DASHBOARD -->
+
+    <!-- UTILS MODAL -->
+    <div id="map-detail-modal" class="hidden fixed inset-0 layer-modal flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fade-in-up"><div class="glass-panel w-full max-w-lg rounded-2xl overflow-hidden shadow-2xl border-t border-cyan-500/50"><div class="h-48 bg-gray-800 relative group overflow-hidden"><img id="detail-img" src="" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 opacity-80"><div class="absolute inset-0 bg-gradient-to-t from-gray-900 to-transparent"></div><div id="detail-status-badge" class="absolute top-4 right-4 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-red-600 text-white shadow-lg border border-white/20">Kritis</div><button onclick="closeMapDetail()" class="absolute top-4 left-4 bg-black/50 hover:bg-red-500 text-white p-2 rounded-full transition-colors backdrop-blur-sm"><ion-icon name="close"></ion-icon></button><div class="absolute bottom-4 left-6"><h2 id="detail-location" class="text-2xl font-bold text-white mb-0 drop-shadow-md">Jl. Sudirman No. 45</h2><p class="text-gray-300 text-xs flex items-center gap-1"><ion-icon name="time"></ion-icon> <span id="detail-time">Updated 10m ago</span></p></div></div><div class="p-6 text-white"><div class="grid grid-cols-2 gap-4 mb-6"><div class="bg-white/5 p-3 rounded-xl border border-white/10"><div class="text-[10px] text-gray-400 uppercase tracking-widest mb-1">Kontraktor</div><div id="detail-contractor" class="font-bold text-sm text-cyan-400">PT. Jaya Abadi</div></div><div class="bg-white/5 p-3 rounded-xl border border-white/10"><div class="text-[10px] text-gray-400 uppercase tracking-widest mb-1">Estimasi Selesai</div><div id="detail-estimation" class="font-bold text-sm text-yellow-400">2 Hari Lagi</div></div></div><div class="flex gap-3"><button class="flex-1 bg-cyan-600 hover:bg-cyan-500 text-white py-3 rounded-xl font-bold text-sm transition-colors shadow-lg flex items-center justify-center gap-2"><ion-icon name="document-text"></ion-icon> Lihat Laporan</button><button class="flex-1 bg-white/10 hover:bg-white/20 text-white py-3 rounded-xl font-bold text-sm transition-colors border border-white/10 flex items-center justify-center gap-2"><ion-icon name="camera"></ion-icon> CCTV Live</button></div></div></div></div>
+    <div id="loading-modal" class="hidden fixed inset-0 layer-modal flex items-center justify-center bg-black/80 backdrop-blur-sm"><div class="text-center text-cyan-400"><div class="text-4xl animate-spin mb-4"><ion-icon name="aperture"></ion-icon></div><div class="font-mono text-sm">PROCESSING...</div></div></div>
+    <div id="message-modal" class="hidden fixed inset-0 layer-modal flex items-center justify-center bg-black/70 backdrop-blur-sm"><div class="glass-panel p-6 rounded-xl max-w-md w-full text-center"><h3 id="message-title" class="font-bold text-lg text-cyan-400 mb-2">Info</h3><p id="message-body" class="text-gray-300 mb-4"></p><button onclick="document.getElementById('message-modal').classList.add('hidden')" class="w-full bg-cyan-600 text-black font-bold py-2 rounded">OK</button></div></div>
+    
+    <!-- ADMIN LOGIN -->
+    <div id="admin-login-modal" class="hidden fixed inset-0 layer-modal flex items-center justify-center bg-black/90 backdrop-blur-md animate-fade-in-up"><div class="bg-gray-900 border border-red-900/50 p-8 rounded-2xl shadow-2xl w-full max-w-sm relative text-center"><button onclick="document.getElementById('admin-login-modal').classList.add('hidden')" class="absolute top-4 right-4 text-gray-500 hover:text-white">✕</button><div class="w-20 h-20 bg-red-900/20 rounded-full flex items-center justify-center mx-auto mb-6 border border-red-500/30 animate-pulse"><ion-icon name="finger-print" class="text-4xl text-red-500"></ion-icon></div><h2 class="text-2xl font-mono font-bold text-white mb-1 tracking-widest">RESTRICTED AREA</h2><form id="admin-login-form" class="space-y-6"><div class="relative"><input type="password" id="admin-password" class="w-full p-4 bg-black/50 border border-red-900 rounded-lg focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none text-center text-xl text-red-500 tracking-[0.5em] font-mono placeholder-red-900/50 transition-all" placeholder="PASSCODE"></div><button type="submit" class="w-full bg-red-700 hover:bg-red-600 text-white font-bold py-3 rounded-lg transition-all tracking-widest font-mono shadow-[0_0_15px_rgba(185,28,28,0.5)]">UNLOCK SYSTEM</button></form></div></div>
+
+    <!-- PUBLIC LOGIN -->
+    <div id="login-modal" class="hidden fixed inset-0 layer-modal flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto"><div class="glass-light rounded-3xl shadow-2xl w-full max-w-md relative overflow-hidden transform transition-all animate-fade-in-up"><button onclick="document.getElementById('login-modal').classList.add('hidden')" class="absolute top-4 right-4 z-20 bg-gray-100 p-2 rounded-full text-gray-500 hover:text-gray-800 hover:bg-gray-200 transition-all"><ion-icon name="close"></ion-icon></button><div class="h-32 bg-gradient-to-r from-blue-600 to-indigo-600 relative overflow-hidden flex items-center justify-center"><div class="absolute inset-0 opacity-20" style="background-image: radial-gradient(circle, white 2px, transparent 2px); background-size: 20px 20px;"></div><div class="text-center text-white z-10"><h2 class="text-3xl font-bold tracking-tight">JalanKita</h2><p class="text-blue-100 text-sm">Gerbang Smart City Anda</p></div></div><div class="p-8"><div class="flex p-1 bg-gray-100 rounded-xl mb-6 relative"><div id="auth-indicator" class="absolute w-1/2 h-full top-0 left-0 p-1 transition-transform duration-300 ease-in-out"><div class="w-full h-full bg-white rounded-lg shadow-sm"></div></div><button onclick="toggleAuthMode('login')" class="flex-1 relative z-10 py-2 text-sm font-bold text-center transition-colors duration-300 text-blue-600" id="btn-tab-login">Masuk</button><button onclick="toggleAuthMode('signup')" class="flex-1 relative z-10 py-2 text-sm font-bold text-center transition-colors duration-300 text-gray-500" id="btn-tab-signup">Daftar</button></div><div id="container-login" class="auth-form"><div class="flex gap-4 mb-4 border-b border-gray-200 pb-2"><button onclick="toggleLoginMethod('email')" id="btn-subtab-email" class="sub-tab-active text-sm font-bold pb-2 -mb-2.5 transition-colors">Email</button><button onclick="toggleLoginMethod('phone')" id="btn-subtab-phone" class="sub-tab-inactive text-sm font-bold pb-2 -mb-2.5 transition-colors">No. Telepon / WA</button></div><form id="form-login-email" class="space-y-4"><div><label class="block text-xs font-bold text-gray-900 uppercase mb-1 ml-1">Email</label><div class="relative"><ion-icon name="mail" class="absolute left-3 top-3.5 text-gray-900"></ion-icon><input type="email" class="w-full pl-10 p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all text-gray-900" placeholder="nama@email.com"></div></div><div><label class="block text-xs font-bold text-gray-900 uppercase mb-1 ml-1">Password</label><div class="relative"><ion-icon name="lock-closed" class="absolute left-3 top-3.5 text-gray-900"></ion-icon><input type="password" class="w-full pl-10 p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all text-gray-900" placeholder="••••••••"></div><div class="text-right mt-1"><a href="#" class="text-xs text-blue-600 hover:text-blue-800 font-medium">Lupa Password?</a></div></div><button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg hover:shadow-blue-500/30 transition-all transform active:scale-95">MASUK SEKARANG</button></form><form id="form-login-phone" class="hidden space-y-4"><div><label class="block text-xs font-bold text-gray-900 uppercase mb-1 ml-1">Nomor WhatsApp / Ponsel</label><div class="flex"><div class="w-20 p-3 bg-gray-100 border border-gray-200 border-r-0 rounded-l-xl flex items-center justify-center font-bold text-gray-900 text-sm">🇮🇩 +62</div><input type="tel" class="w-full p-3 bg-gray-50 border border-gray-200 rounded-r-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all text-gray-900" placeholder="812-3456-7890"></div><p class="text-[10px] text-gray-500 mt-1 ml-1">Pastikan nomor aktif dan terhubung ke WhatsApp.</p></div><button type="button" class="w-full bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold py-3 rounded-xl shadow-lg hover:shadow-green-500/30 transition-all transform active:scale-95 flex items-center justify-center gap-2"><ion-icon name="logo-whatsapp" class="text-xl"></ion-icon> Masuk dengan WhatsApp</button><div class="relative flex py-2 items-center"><div class="flex-grow border-t border-gray-200"></div><span class="flex-shrink-0 mx-2 text-gray-500 text-[10px] uppercase font-bold tracking-wider">ATAU</span><div class="flex-grow border-t border-gray-200"></div></div><button type="button" class="w-full bg-white border border-gray-300 text-gray-900 hover:bg-gray-50 font-bold py-3 rounded-xl transition-all flex items-center justify-center gap-2"><ion-icon name="chatbox-ellipses" class="text-gray-500"></ion-icon> Kirim Kode OTP (SMS)</button></form></div><form id="form-signup" class="auth-form hidden-form space-y-4"><div><label class="block text-xs font-bold text-gray-900 uppercase mb-1 ml-1">Nama Lengkap</label><div class="relative"><ion-icon name="person" class="absolute left-3 top-3.5 text-gray-900"></ion-icon><input type="text" class="w-full pl-10 p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm text-gray-900" placeholder="Nama Anda"></div></div><div><label class="block text-xs font-bold text-gray-900 uppercase mb-1 ml-1">Email</label><div class="relative"><ion-icon name="mail" class="absolute left-3 top-3.5 text-gray-900"></ion-icon><input type="email" class="w-full pl-10 p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm text-gray-900" placeholder="nama@email.com"></div></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-xs font-bold text-gray-900 uppercase mb-1 ml-1">Password</label><input type="password" class="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm text-gray-900" placeholder="••••"></div><div><label class="block text-xs font-bold text-gray-900 uppercase mb-1 ml-1">Konfirmasi</label><input type="password" class="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm text-gray-900" placeholder="••••"></div></div><button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl shadow-lg hover:shadow-green-500/30 transition-all transform active:scale-95">DAFTAR AKUN</button></form><div class="relative flex py-6 items-center"><div class="flex-grow border-t border-gray-200"></div><span class="flex-shrink-0 mx-4 text-gray-500 text-xs uppercase font-bold tracking-wider">Atau masuk dengan</span><div class="flex-grow border-t border-gray-200"></div></div><div class="grid grid-cols-3 gap-3"><button class="flex items-center justify-center p-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors group"><ion-icon name="logo-google" class="text-xl text-red-500 group-hover:scale-110 transition-transform"></ion-icon></button><button class="flex items-center justify-center p-2.5 border border-gray-200 rounded-xl hover:bg-blue-50 transition-colors group"><ion-icon name="logo-facebook" class="text-xl text-blue-600 group-hover:scale-110 transition-transform"></ion-icon></button><button class="flex items-center justify-center p-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors group"><ion-icon name="logo-twitter" class="text-xl text-gray-900 group-hover:scale-110 transition-transform"></ion-icon></button></div></div></div>
+
+    <!-- JAVASCRIPT -->
+    <script>
+        // --- VARIABLES UNTUK PETA ---
+        let publicMap, adminMap;
+        const CITY_COORDS = [-6.9175, 107.6191]; // Bandung
+        let isPublicMapReady = false;
+        let isAdminMapReady = false;
+
+        // --- DATA BANTUAN (MOCK DATA) ---
+        const mockData = {
+            priority: [ { loc: 'Jl. Soekarno Hatta', status: 'Kritis (IoT)', time: '2m', type: 'kritis' }, { loc: 'Jl. Braga', status: 'Genangan Air', time: '15m', type: 'sedang' } ],
+            tickets: [ { id: 'T-001', title: 'Jalan Berlubang', loc: 'Jl. Soekarno Hatta', status: 'baru', prio: 'high', time: '10m lalu' }, { id: 'T-002', title: 'Lampu PJU Mati', loc: 'Jl. Asia Afrika', status: 'baru', prio: 'medium', time: '30m lalu' }, { id: 'T-003', title: 'Genangan Air', loc: 'Jl. Pasteur', status: 'proses', prio: 'high', time: '1j lalu' } ],
+            assets: [ { id: 'R-001', name: 'Jl. Asia Afrika', mat: 'Aspal Hotmix', sensor: 'ONLINE', health: 95, garansi: '2026' }, { id: 'R-002', name: 'Jl. Sudirman', mat: 'Beton K300', sensor: 'WARNING', health: 45, garansi: 'EXPIRED' } ],
+            contractors: [ { name: 'PT. Jaya Konstruksi', grade: 'A', score: 4.8, status: 'Aktif (2 Tiket)' }, { name: 'CV. Aspal Mandiri', grade: 'B', score: 4.2, status: 'Idle' } ],
+            streets: ['Jl. Soekarno Hatta', 'Jl. Asia Afrika', 'Jl. Braga', 'Jl. Dago', 'Jl. Pasteur', 'Jl. Riau', 'Jl. Gatot Subroto']
+        };
+        const getRandomItem = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+        // --- FUNGSI GLOBAL UTILITY ---
+        window.navTo = (pageId) => {
+            ['public-page-lapor','public-page-profil','public-page-analitik','public-page-leaderboard'].forEach(id => document.getElementById(id).classList.add('hidden'));
+            if(pageId !== 'public-main-content') {
+                document.getElementById(pageId).classList.remove('hidden');
+                if(pageId === 'public-page-analitik') setTimeout(window.initCharts, 300);
+            }
+            document.getElementById('public-sidebar').classList.add('-translate-x-full');
+            document.getElementById('sidebar-overlay').classList.add('hidden');
+            
+            // Fix Leaflet Resize (saat kembali ke home)
+            if(pageId === 'public-main-content' && publicMap) {
+                setTimeout(() => publicMap.invalidateSize(), 300);
+            }
+        };
+
+        window.setPortal = (mode) => {
+            const divPublic = document.getElementById('public-portal');
+            const divAdmin = document.getElementById('admin-dashboard');
+            
+            if (mode === 'public') {
+                divPublic.classList.remove('hidden');
+                divAdmin.classList.add('hidden');
+                setTimeout(() => { if(publicMap) publicMap.invalidateSize(); }, 200);
+            } else {
+                divPublic.classList.add('hidden');
+                divAdmin.classList.remove('hidden');
+                window.renderAdminHUD();
+                
+                // Init Admin Map jika belum
+                if (!isAdminMapReady) {
+                    initAdminMap();
+                    isAdminMapReady = true;
+                }
+                setTimeout(() => { if(adminMap) adminMap.invalidateSize(); }, 200);
+            }
+        };
+
+        window.toggleAdminMenu = () => {
+            const menu = document.getElementById('admin-dock-items');
+            const icon = document.getElementById('admin-menu-icon');
+            if (menu.classList.contains('hidden')) {
+                menu.classList.remove('hidden');
+                icon.setAttribute('name', 'close');
+                icon.classList.add('text-red-400'); icon.classList.remove('text-cyan-400');
+            } else {
+                menu.classList.add('hidden');
+                icon.setAttribute('name', 'apps');
+                icon.classList.remove('text-red-400'); icon.classList.add('text-cyan-400');
+            }
+        };
+
+        window.logoutAdmin = () => {
+            if(confirm('Matikan Sistem Command Center?')) {
+                const overlay = document.createElement('div');
+                overlay.className = 'fixed inset-0 z-[200] bg-black flex flex-col items-center justify-center text-red-500 font-mono text-2xl pointer-events-none';
+                overlay.innerHTML = `<div class="text-4xl mb-4"><ion-icon name="power" class="animate-pulse"></ion-icon></div><div class="text-center tracking-widest font-bold">SYSTEM SHUTDOWN</div><div class="text-xs mt-2 text-red-800">TERMINATING SECURE CONNECTION...</div><div class="w-64 h-1 bg-red-900 mt-6 rounded-full overflow-hidden"><div class="h-full bg-red-500 animate-[width_2s_ease-in-out_forwards]" style="width:0%"></div></div>`;
+                document.body.appendChild(overlay);
+                setTimeout(() => {
+                    overlay.remove();
+                    window.setPortal('public');
+                    document.getElementById('admin-dock-items').classList.add('hidden');
+                    const icon = document.getElementById('admin-menu-icon');
+                    icon.setAttribute('name', 'apps');
+                    icon.classList.remove('text-red-400'); icon.classList.add('text-cyan-400');
+                }, 2000);
+            }
+        };
+
+        window.closeAdminOverlays = () => document.querySelectorAll('.admin-overlay').forEach(el => el.classList.add('hidden'));
+        
+        window.openAdminView = (view) => {
+            window.closeAdminOverlays();
+            if(view === 'operasional') return;
+            const overlay = document.getElementById(`admin-overlay-${view}`);
+            if(overlay) { 
+                overlay.classList.remove('hidden'); 
+                if(view === 'aset') window.renderAssetTable(); 
+                if(view === 'kontraktor') window.renderContractorTable(); 
+                if(view === 'tiket') window.renderTicketBoard(); 
+            }
+        };
+
+        // --- MAP HELPER FUNCTIONS (DEFINED BEFORE INIT) ---
+        window.showMapDetail = (colorType) => {
+            const modal = document.getElementById('map-detail-modal');
+            let badgeClass='',badgeText='',estText='',imgUrl='';
+            if (colorType==='red') { badgeClass='bg-red-600 text-white'; badgeText='KRITIS'; estText='Segera'; imgUrl='https://placehold.co/600x400/7f1d1d/ffffff?text=FOTO+KERUSAKAN+BERAT'; } 
+            else if (colorType==='yellow') { badgeClass='bg-yellow-500 text-black'; badgeText='PROSES'; estText='3 Hari'; imgUrl='https://placehold.co/600x400/d97706/ffffff?text=PROSES+PERBAIKAN'; } 
+            else { badgeClass='bg-green-500 text-white'; badgeText='AMAN'; estText='Selesai'; imgUrl='https://placehold.co/600x400/14532d/ffffff?text=KONDISI+NORMAL'; }
+            
+            document.getElementById('detail-img').src = imgUrl;
+            document.getElementById('detail-location').innerText = getRandomItem(mockData.streets) + ' No. ' + Math.floor(Math.random()*100);
+            document.getElementById('detail-time').innerText = 'Updated ' + Math.floor(Math.random()*59) + 'm ago';
+            
+            const badgeEl = document.getElementById('detail-status-badge');
+            badgeEl.className = `absolute top-4 right-4 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide shadow-lg border border-white/20 ${badgeClass}`;
+            badgeEl.innerText = badgeText;
+            
+            document.getElementById('detail-contractor').innerText = getRandomItem(mockData.contractors).name;
+            document.getElementById('detail-estimation').innerText = estText;
+            modal.classList.remove('hidden');
+        }
+
+        window.closeMapDetail = () => { document.getElementById('map-detail-modal').classList.add('hidden'); }
+
+        window.addRandomMarkers = (map, isPulse = false) => {
+            if(!map) return;
+            
+            const colors = ['red', 'yellow', 'green'];
+            for(let i=0; i<30; i++) {
+                const lat = CITY_COORDS[0] + (Math.random() - 0.5) * 0.05;
+                const lng = CITY_COORDS[1] + (Math.random() - 0.5) * 0.05;
+                
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                let pulseClass = '';
+                
+                if (color === 'red') pulseClass = 'pulse-red';
+                else if (color === 'yellow') pulseClass = 'pulse-yellow';
+                else pulseClass = 'pulse-green';
+
+                // Create Custom Icon using DivIcon
+                const customIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `<div class="custom-dot ${isPulse ? pulseClass : 'bg-' + (color === 'red' ? 'red-500' : (color === 'yellow' ? 'yellow-400' : 'green-500'))}" style="width: 12px; height: 12px;"></div>`,
+                    iconSize: [12, 12],
+                    iconAnchor: [6, 6]
+                });
+
+                const marker = L.marker([lat, lng], { icon: customIcon }).addTo(map);
+                marker.on('click', () => window.showMapDetail(color));
+            }
+        }
+
+        // --- MAP INIT FUNCTIONS ---
+        function initPublicMap() {
+            if(document.getElementById('map-public')) {
+                publicMap = L.map('map-public', { zoomControl: false }).setView(CITY_COORDS, 13);
+                L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(publicMap);
+                window.addRandomMarkers(publicMap, false);
+            }
+        }
+
+        function initAdminMap() {
+            if(document.getElementById('map-admin')) {
+                adminMap = L.map('map-admin', { zoomControl: false }).setView(CITY_COORDS, 13);
+                L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(adminMap);
+                window.addRandomMarkers(adminMap, true);
+            }
+        }
+
+        // --- MAIN LOGIC (DOM LOADED) ---
+        document.addEventListener('DOMContentLoaded', () => {
+            const sidebar = document.getElementById('public-sidebar');
+            const overlay = document.getElementById('sidebar-overlay');
+
+            // Init Public Map Immediately
+            initPublicMap();
+
+            // Connect Zoom Buttons
+            document.getElementById('btn-zoom-in').onclick = () => { if(publicMap) publicMap.zoomIn(); };
+            document.getElementById('btn-zoom-out').onclick = () => { if(publicMap) publicMap.zoomOut(); };
+
+            // --- Charts ---
+            let chartLaporan, chartKategori;
+            window.initCharts = () => {
+                if(document.getElementById('chart-laporan') && !chartLaporan) {
+                    chartLaporan = new ApexCharts(document.querySelector("#chart-laporan"), {
+                        chart: { type: 'area', height: 200, toolbar: { show: false }, fontFamily: 'Inter' },
+                        series: [{ name: 'Laporan', data: [30, 40, 35, 50, 49, 60, 70, 91, 125] }],
+                        stroke: { curve: 'smooth', width: 3 }, colors: ['#3b82f6'],
+                        fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.7, opacityTo: 0.2, stops: [0, 90, 100] } },
+                        dataLabels: { enabled: false }, xaxis: { categories: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep'] }, grid: { borderColor: '#f1f5f9' }
+                    }); chartLaporan.render();
+                }
+                if(document.getElementById('chart-kategori') && !chartKategori) {
+                    chartKategori = new ApexCharts(document.querySelector("#chart-kategori"), {
+                        chart: { type: 'donut', height: 200, fontFamily: 'Inter' },
+                        series: [44, 30, 15, 11], labels: ['Jalan Rusak', 'PJU Mati', 'Banjir', 'Lainnya'], colors: ['#3b82f6', '#fbbf24', '#ef4444', '#10b981'],
+                        plotOptions: { pie: { donut: { size: '65%' } } }, legend: { position: 'bottom' }, dataLabels: { enabled: false }
+                    }); chartKategori.render();
+                }
+            };
+
+            // --- Renders ---
+            window.renderAdminHUD = () => {
+                const feed = document.getElementById('priority-feed');
+                if(feed) feed.innerHTML = mockData.priority.map(i => `<div class="bg-gray-800/40 p-3 rounded border-l-2 ${i.type==='kritis'?'border-red-500':'border-yellow-500'} hover:bg-white/5 group mb-2"><div class="flex justify-between"><div class="font-bold text-sm text-gray-200">${i.loc}</div><div class="text-xs font-mono text-gray-500">${i.time}</div></div><div class="text-xs text-gray-400 mt-1 flex justify-between"><span>${i.status}</span><button onclick="handleDraft('${i.loc}')" class="opacity-0 group-hover:opacity-100 text-cyan-300 text-[10px] border border-cyan-700 px-1 rounded">AI DRAFT</button></div></div>`).join('');
+            };
+            window.renderAssetTable = () => { document.getElementById('asset-table-body-admin').innerHTML = mockData.assets.map(i => `<tr class="border-b border-gray-700"><td class="py-2 text-gray-400">${i.id}</td><td class="py-2 font-bold">${i.name}</td><td class="py-2 text-gray-400">${i.mat}</td><td class="py-2 text-green-400">${i.sensor}</td><td class="py-2 text-gray-400">${i.garansi}</td></tr>`).join(''); };
+            window.renderContractorTable = () => { document.getElementById('kontraktor-table-body-admin').innerHTML = mockData.contractors.map(i => `<tr class="border-b border-gray-700"><td class="py-2 font-bold">${i.name}</td><td class="py-2 text-green-400 font-bold">${i.grade}</td><td class="py-2 text-yellow-400">★ ${i.score}</td><td class="py-2 text-blue-400">${i.status}</td><td class="py-2 text-cyan-400 cursor-pointer">Audit</td></tr>`).join(''); };
+            window.renderTicketBoard = () => {
+                const container = document.getElementById('ticket-board-container'); if(!container) return;
+                container.innerHTML = [{ id: 'baru', title: 'BARU', color: 'red' }, { id: 'proses', title: 'PROSES', color: 'yellow' }, { id: 'selesai', title: 'SELESAI', color: 'green' }].map(col => {
+                    const items = mockData.tickets.filter(t => t.status === col.id);
+                    return `<div class="min-w-[280px] md:min-w-[300px] w-full md:w-1/3 glass-panel rounded-xl p-4 flex flex-col"><h3 class="text-sm font-bold text-gray-400 mb-4 border-b border-${col.color}-500/30 pb-2 flex justify-between items-center">${col.title} <span class="bg-${col.color}-500/20 text-${col.color}-400 text-xs px-2 py-1 rounded-full">${items.length}</span></h3><div class="space-y-3 overflow-y-auto flex-1 pr-2 custom-scroll">${items.map(t => `<div class="bg-gray-800/50 p-4 rounded-lg border-l-2 ${t.prio === 'high' ? 'border-red-500' : 'border-blue-500'} hover:bg-white/5"><div class="font-bold text-sm text-white mb-1">${t.title}</div><div class="text-xs text-gray-400"><ion-icon name="location"></ion-icon> ${t.loc}</div></div>`).join('')}</div></div>`;
+                }).join('');
+            };
+
+            // --- Event Listeners ---
+            window.toggleSidebar = (open) => { if(open) { sidebar.classList.remove('-translate-x-full'); overlay.classList.remove('hidden'); } else { sidebar.classList.add('-translate-x-full'); overlay.classList.add('hidden'); } };
+            document.getElementById('btn-open-sidebar').onclick = () => window.toggleSidebar(true);
+            document.getElementById('btn-close-sidebar').onclick = () => window.toggleSidebar(false);
+            document.getElementById('sidebar-overlay').onclick = () => window.toggleSidebar(false);
+            
+            document.getElementById('btn-lapor-sekarang').onclick = () => window.navTo('public-page-lapor');
+            document.getElementById('btn-lapor-sidebar').onclick = () => window.navTo('public-page-lapor');
+            document.getElementById('btn-profil').onclick = () => window.navTo('public-page-profil');
+            document.getElementById('btn-statistik-sidebar').onclick = () => window.navTo('public-page-analitik');
+            document.getElementById('btn-leaderboard').onclick = () => window.navTo('public-page-leaderboard');
+            document.getElementById('btn-beranda-sidebar').onclick = () => window.navTo('public-main-content');
+            document.getElementById('btn-login-topbar').onclick = () => document.getElementById('login-modal').classList.remove('hidden');
+
+            const adminModal = document.getElementById('admin-login-modal');
+            document.getElementById('btn-admin-access').onclick = (e) => { e.preventDefault(); window.toggleSidebar(false); adminModal.classList.remove('hidden'); document.getElementById('admin-password').value=''; document.getElementById('admin-password').focus(); };
+            document.getElementById('admin-login-form').onsubmit = (e) => { e.preventDefault(); if(document.getElementById('admin-password').value === 'admin123') { adminModal.classList.add('hidden'); window.setPortal('admin'); } else { alert('Password Salah! (Hint: admin123)'); } };
+            
+            window.handleDraft = async (loc) => { document.getElementById('loading-modal').classList.remove('hidden'); setTimeout(() => { document.getElementById('loading-modal').classList.add('hidden'); document.getElementById('message-body').innerText = `Draf Perintah Kerja untuk ${loc} telah dibuat oleh AI.`; document.getElementById('message-modal').classList.remove('hidden'); }, 1500); };
+            
+            // Init Clock
+            setInterval(() => { const el = document.getElementById('clock'); if(el) el.innerText = new Date().toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'}); }, 1000);
+        });
+
+        // Auth Toggles
+        window.toggleAuthMode = (mode) => {
+            const cL = document.getElementById('container-login'), cS = document.getElementById('form-signup'), ind = document.getElementById('auth-indicator'), bL = document.getElementById('btn-tab-login'), bS = document.getElementById('btn-tab-signup');
+            if (mode === 'login') { cL.classList.remove('hidden-form'); cS.classList.add('hidden-form'); ind.style.transform = 'translateX(0)'; bL.classList.add('text-blue-600'); bL.classList.remove('text-gray-500'); bS.classList.remove('text-blue-600'); bS.classList.add('text-gray-500'); } 
+            else { cL.classList.add('hidden-form'); cS.classList.remove('hidden-form'); ind.style.transform = 'translateX(100%)'; bL.classList.remove('text-blue-600'); bL.classList.add('text-gray-500'); bS.classList.add('text-blue-600'); bS.classList.remove('text-gray-500'); }
+        }
+        window.toggleLoginMethod = (method) => {
+            const fE = document.getElementById('form-login-email'), fP = document.getElementById('form-login-phone'), tE = document.getElementById('btn-subtab-email'), tP = document.getElementById('btn-subtab-phone');
+            if (method === 'email') { fE.classList.remove('hidden'); fP.classList.add('hidden'); tE.classList.add('sub-tab-active'); tE.classList.remove('sub-tab-inactive'); tP.classList.remove('sub-tab-active'); tP.classList.add('sub-tab-inactive'); } 
+            else { fE.classList.add('hidden'); fP.classList.remove('hidden'); tE.classList.remove('sub-tab-active'); tE.classList.add('sub-tab-inactive'); tP.classList.add('sub-tab-active'); tP.classList.remove('sub-tab-inactive'); }
+        }
+    </script>
+</body>
+</html>
